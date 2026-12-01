@@ -1,3 +1,4 @@
+from config import HARDWARE_MODE, SERIAL_PORT
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QGridLayout, QFrame, QLabel, QPushButton, QHBoxLayout, QTableWidget, QHeaderView, QAbstractItemView
 
@@ -43,23 +44,21 @@ class OverviewPage(QWidget):
         status_layout = QVBoxLayout(status_card)
         status_layout.setContentsMargins(19, 10, 19, 10)
         status_layout.setSpacing(5)
-        status_label = QLabel("Current Experiment · Simulation Mode (no hardware connected)")
+        status_label = QLabel("Current Experiment · Live Hardware" if HARDWARE_MODE else "Current Experiment · Simulation Mode")
         status_label.setObjectName("sectionTitle")
         status_layout.addWidget(status_label)
         self.status = QLabel("Status: Standby")
         status_layout.addWidget(self.status)
         root.addWidget(status_card)
-        note = QLabel("DR3 bench status: 1 physical sensor tested; ADS8688 has 8 inputs. "
-                      "This app currently generates synthetic data only (10 Hz/channel), "
-                      "not hardware's 8 kS/s/channel.")
+        note = QLabel(f"{SERIAL_PORT} · 1.5 Mbaud · ADC counts, uncalibrated. S1–S8 map to CH0–CH7, not verified physical positions. Raw bytes saved separately; charts show 100 ms mean." if HARDWARE_MODE else "Synthetic data only (10 Hz/channel).")
         note.setWordWrap(True)
         note.setObjectName("axisNote")
         root.addWidget(note)
 
         controls = QHBoxLayout()
         controls.setSpacing(12)
-        self.start_btn = QPushButton("Start Demo Recording")
-        self.stop_btn = QPushButton("Stop & Save Demo")
+        self.start_btn = QPushButton("Start Live Recording" if HARDWARE_MODE else "Start Demo Recording")
+        self.stop_btn = QPushButton("Stop & Save")
         self.stop_btn.setEnabled(False)
         self.start_btn.clicked.connect(self.start_requested.emit)
         self.stop_btn.clicked.connect(self.stop_requested.emit)

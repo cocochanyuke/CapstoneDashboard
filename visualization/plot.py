@@ -119,33 +119,21 @@ def sensor_pen(chart_id, color, width=2.7):
     match = re.search(r"-S(\d+)(?:\D|$)", name)
     sensor_index = int(match.group(1)) if match else 0
     dashed = (sensor_index >= 5) or name.startswith('D2-')
-    if not dashed:
-        return pg.mkPen(color, width=width, style=Qt.PenStyle.SolidLine)
-    # On macOS Qt's default DashLine has short gaps, looking nearly solid.
-    # Custom lengths are multiples of the stroke width: visible ink ~6 px,
-    # followed by a clear ~15 px gap for a 3 px pen.
-    pen = pg.mkPen(color, width=width, style=Qt.PenStyle.CustomDashLine)
-    pen.setDashPattern([2.0, 5.0])
-    pen.setCapStyle(Qt.PenCapStyle.FlatCap)
-    return pen
+    return pg.mkPen(color, width=width,
+                    style=Qt.PenStyle.DashLine if dashed else Qt.PenStyle.SolidLine)
 
 
 def make_plot(parent=None, interactive=False, axis_labels=False):
     plot = AxisZoomPlot(parent=parent, zoom_enabled=interactive)
     plot.setBackground('#F8FAF8')
-    plot.getPlotItem().layout.setContentsMargins(8, 5, 8, 5)
     for side in ('bottom', 'left'):
         axis = plot.getAxis(side)
         axis.setPen(pg.mkPen('#244763', width=2.2))
         axis.setTextPen(pg.mkPen('#244763'))
-        axis.setStyle(tickFont=QFont('Arial', 11), tickTextOffset=7)
-    # Reserve a stable left axis gutter. Automatic shrink-to-fit can clip
-    # Y tick labels in two-column QScrollArea / QGridLayout cards on macOS.
-    plot.getAxis('left').setWidth(74)
-    plot.getAxis('bottom').setHeight(37 if not axis_labels else 45)
+        axis.setStyle(tickFont=QFont('Arial', 11))
     if axis_labels:
         plot.setLabel('bottom', 'Elapsed time', units='s')
-        plot.setLabel('left', 'Sensor output', units='a.u.')
+        plot.setLabel('left', 'Sensor output', units=__import__('config').OUTPUT_UNIT)
     plot.showGrid(x=True, y=True, alpha=.12)
     plot.setXRange(0, DISPLAY_WINDOW_SEC, padding=0)
     plot.setYRange(0, 1.5, padding=0)

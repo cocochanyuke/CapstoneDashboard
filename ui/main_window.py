@@ -1,9 +1,3 @@
-"""Main navigation, synthetic demo acquisition, persisted history and CSV export.
-
-IMPORTANT: DR3 prototype has an eight-input ADC but only ONE physical sensor
-was connected in the reported bench preview. This build is a DEMO, not a
-hardware logger, and does not claim 8 kS/s recording performance.
-"""
 import time
 from datetime import datetime
 from pathlib import Path
@@ -12,7 +6,8 @@ import numpy as np
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QFrame,
     QLabel, QStackedWidget, QPushButton, QMessageBox, QTableWidgetItem, QFileDialog)
-from config import APP_VERSION, DEMO_TICK_MS, CHART_FPS_MS
+from config import APP_VERSION, DEMO_TICK_MS, CHART_FPS_MS, HARDWARE_MODE, SERIAL_PORT
+from hardware.serial_reader import SerialReader
 from data.database import ExperimentStore
 from ui.overview import OverviewPage
 from ui.dish_detail import DishPage
@@ -27,6 +22,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"MIDEA | Dishwasher Monitoring & Evaluation · {APP_VERSION}")
         self.resize(1550, 980)
         self.setMinimumSize(1080, 700)
+        self.reader = None
         self.recording = False
         self.record_start = None
         self.started_at = None
@@ -61,7 +57,7 @@ class MainWindow(QMainWindow):
             button.clicked.connect(lambda checked=False,i=index: self.change_page(i))
             left.addWidget(button)
         left.addStretch()
-        left.addWidget(QLabel(f"{APP_VERSION} · DEMO / NO SERIAL"))
+        left.addWidget(QLabel(f"{APP_VERSION} · " + ("LIVE ADC" if HARDWARE_MODE else "DEMO")))
         root.addWidget(sidebar)
         workspace = QWidget()
         right = QVBoxLayout(workspace)
@@ -100,12 +96,18 @@ class MainWindow(QMainWindow):
     def start_recording(self):
         for chart in self.chart_map.values():
             chart.clear()
-        self.dish1.reset_view()
+        if HARDWARE_MODE:
+            try:
+                directory = Path.home()/"MideaMonitorData"/"raw"
+                directory.mkdir(parents=True, exist_ok=True)
+                self.reader = SerialReader(SERIAL_PORT, directory/(datetime.now().strftime("%Y%m%d_%H%M%S_%f")+".bin"))
+            except Exception as error:
+                QMessageBox.critical(self,"Serial error",str(error)); return
         self.recording = True
         self.record_start = time.monotonic()
         self.started_at = datetime.now().isoformat(timespec="seconds")
         self.overview.duration.setText("00:00")
-        self.overview.status.setText("Status: Recording synthetic data; no physical sensor connected")
+        self.overview.status.setText("Status: Waiting for CSF2 frames…" if HARDWARE_MODE else "Status: Recording synthetic data")
         self.overview.start_btn.setEnabled(False)
         self.overview.stop_btn.setEnabled(True)
 
@@ -114,6 +116,11 @@ class MainWindow(QMainWindow):
             return True
         self.recording = False
         duration = time.monotonic()-self.record_start
+        raw_path = None
+        if self.reader:
+            self.reader.close()
+            raw_path = self.reader.path
+            self.reader = None
         try:
             # t0 kept NULL for backward-compatible DB schema; no manual T0 UI.
             exp_id = self.store.save(self.started_at,duration,None,self.chart_map)
@@ -123,7 +130,7 @@ class MainWindow(QMainWindow):
             self.overview.start_btn.setEnabled(True)
             self.overview.stop_btn.setEnabled(False)
             return False
-        self.overview.status.setText(f"Saved demo experiment #{exp_id} (synthetic output)")
+        self.overview.status.setText(f"Saved #{exp_id}; raw: {raw_path.name}" if raw_path else f"Saved demo experiment #{exp_id}")
         self.overview.start_btn.setEnabled(True)
         self.overview.stop_btn.setEnabled(False)
         self.refresh_history()
@@ -135,6 +142,12 @@ class MainWindow(QMainWindow):
         elapsed = time.monotonic()-self.record_start
         minutes,seconds = divmod(int(elapsed),60)
         self.overview.duration.setText(f"{minutes:02d}:{seconds:02d}")
+        if HARDWARE_MODE:
+            values, frames, nbytes, sat = self.reader.drain()
+            for i,v in values.items():
+                self.dish1.charts[i].append(elapsed,v)
+            self.overview.status.setText(f"Frames: {frames} | Bytes: {nbytes} | Full-scale codes: {sat}" + (f" | ERROR: {self.reader.error}" if self.reader.error else ""))
+            return
         # All eight generated signals are explicitly synthetic, at 10Hz/channel.
         for i,chart in enumerate(self.dish1.charts):
             base = 0.35 + 0.13*np.sin(elapsed*2.0+i*.8)
@@ -148,7 +161,10 @@ class MainWindow(QMainWindow):
         if self.comparison is not None:
             return
         if self.pages.currentWidget() is self.dish1:
-            self.dish1.render()
+            for chart in self.dish1.charts:
+                chart.render()
+            if self.dish1.layout_selector.currentIndex() == 1:
+                self.dish1.spatial.update()
 
     def open_comparison(self):
         if not self.tray.selected:
@@ -257,12 +273,15 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self,event):
         if self.recording:
-            answer=QMessageBox.question(self,"Recording active","Save the demo recording before quitting?",
+            answer=QMessageBox.question(self,"Recording active","Save the recording before quitting?",
                 QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No|QMessageBox.StandardButton.Cancel)
             if answer==QMessageBox.StandardButton.Cancel:
                 event.ignore();return
             if answer==QMessageBox.StandardButton.Yes and not self.stop_recording():
                 event.ignore();return
+        if self.reader:
+            self.reader.close()
+            self.reader = None
         self.sim_timer.stop()
         self.draw_timer.stop()
         self.store.close()

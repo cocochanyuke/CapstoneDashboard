@@ -1,3 +1,4 @@
+from config import HARDWARE_MODE
 import sqlite3
 import csv
 import io
@@ -11,7 +12,7 @@ class ExperimentStore:
     def __init__(self):
         path = Path.home() / "MideaMonitorData"
         path.mkdir(parents=True, exist_ok=True)
-        self.database_path = path / "experiments.sqlite3"
+        self.database_path = path / ("hardware_adc.sqlite3" if HARDWARE_MODE else "experiments.sqlite3")
         self.db = sqlite3.connect(self.database_path)
         self.db.execute("CREATE TABLE IF NOT EXISTS experiments (id INTEGER PRIMARY KEY AUTOINCREMENT, started_at TEXT NOT NULL, duration REAL NOT NULL, t0 REAL)")
         self.db.execute("CREATE TABLE IF NOT EXISTS samples (experiment_id INTEGER NOT NULL, chart_id TEXT NOT NULL, t REAL NOT NULL, value REAL NOT NULL)")
@@ -65,7 +66,7 @@ class ExperimentStore:
         )
         with open(filepath, "w", newline="", encoding="utf-8-sig") as f:
             writer = csv.writer(f)
-            writer.writerow(["sensor_id", "elapsed_time_s", "raw_output_au"])
+            writer.writerow(["sensor_id", "elapsed_time_s", "mean_adc_counts" if HARDWARE_MODE else "raw_output_au"])
             writer.writerows(rows)
 
     @staticmethod
@@ -111,10 +112,10 @@ class ExperimentStore:
             archive.writestr(
                 "README.txt",
                 f"Experiment: {exp_id}\nRecorded at: {started_at}\n"
-                f"Duration (seconds): {duration:.2f}\n"
-                "Data source: simulated sensor readings (not calibrated pressure).\n"
-                "time_s = seconds since Start Recording.\n"
-                "reading = raw simulated sensor output (arbitrary units).\n"
+                f"Duration (seconds): {duration:.2f}\n" +
+                ("Data source: hardware ADC means (not calibrated pressure).\n" if HARDWARE_MODE else "Data source: simulated sensor readings (not calibrated pressure).\n") +
+                "time_s = seconds since Start Recording.\n" +
+                ("reading = mean ADC counts; full serial bytes stored separately.\n" if HARDWARE_MODE else "reading = raw simulated sensor output (arbitrary units).\n")
             )
             for sensor, (times, values) in sorted(groups.items()):
                 text = io.StringIO()

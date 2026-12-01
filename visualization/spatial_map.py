@@ -16,7 +16,7 @@ class SpatialMap(QWidget):
         super().__init__()
         self.charts = charts
         self.setMinimumSize(300, 370)
-        self.setToolTip("8 positions on one circular 8-inch dish. No interpolation. Synthetic readings until hardware connected.")
+        self.setToolTip("8 positions on one circular 8-inch dish. No interpolation. Physical channel-to-position mapping unverified.")
         self._markers = []
         self.selected_index = None
 
@@ -60,7 +60,7 @@ class SpatialMap(QWidget):
         painter.drawText(QRectF(0, h-53, w, 20), Qt.AlignmentFlag.AlignCenter,
                          f"Ø {DISH_DIAMETER_IN} in · 8 positions · channel labels provisional")
         painter.drawText(QRectF(0, h-31, w, 20), Qt.AlignmentFlag.AlignCenter,
-                         "Readings are simulated (a.u.), not calibrated force")
+                         "Illustrative positions only; not calibrated force")
         painter.end()
 
     def mousePressEvent(self, event):

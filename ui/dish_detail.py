@@ -1,11 +1,10 @@
 """Single eight-position circular dish; two responsive chart/map layouts."""
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QWidget,QVBoxLayout,QGridLayout,QHBoxLayout,QFrame,QLabel,
-                               QScrollArea,QComboBox,QStackedWidget,QPushButton)
+                               QScrollArea,QComboBox,QStackedWidget)
 from config import COLORS, SENSORS_PER_DISH
 from visualization.sensor_chart import SensorChart
 from visualization.spatial_map import SpatialMap
-from visualization.timeline import TimelineBar
 
 
 class DishPage(QWidget):
@@ -70,27 +69,6 @@ class DishPage(QWidget):
         map_root.addWidget(self.map_card, 2)
         self.stack.addWidget(self.map_page)
         root.addWidget(self.stack, 1)
-        # The same time scrubber controls both Eight Charts and Charts + 2D.
-        # It stays outside the scroll area so it is always accessible.
-        self._paused = False
-        self._freeze_cutoff = None
-        self._center = 0.0
-        controls = QHBoxLayout()
-        self.view_status = QLabel('LIVE · scroll the charts; use the slider to inspect earlier data')
-        self.view_status.setObjectName('timelineStatus')
-        controls.addWidget(self.view_status, 1)
-        self.pause_button = QPushButton('Pause charts')
-        self.pause_button.setObjectName('secondaryButton')
-        self.pause_button.setCheckable(True)
-        self.pause_button.toggled.connect(self.toggle_pause)
-        controls.addWidget(self.pause_button)
-        self.live_button = QPushButton('Jump to Live')
-        self.live_button.clicked.connect(self.jump_live)
-        controls.addWidget(self.live_button)
-        root.addLayout(controls)
-        self.timeline = TimelineBar(self)
-        self.timeline.position_changed.connect(self.scrub_to)
-        root.addWidget(self.timeline)
         self.spatial.sensor_clicked.connect(self.scroll_to_sensor)
         self.layout_selector.currentIndexChanged.connect(self.switch_layout)
         self.switch_layout(0)
@@ -110,67 +88,4 @@ class DishPage(QWidget):
                 self.chart_grid.removeWidget(chart)
                 self.map_charts.addWidget(chart)
             self.stack.setCurrentIndex(1)
-            self.spatial.update()
-
-    def latest_sample_time(self):
-        latest = [chart.data_extent()[1] for chart in self.charts
-                  if chart.model.full_x]
-        return max(latest, default=0.0)
-
-    def reset_view(self):
-        """Return shared Dish page timeline to live mode for a new recording."""
-        if self.pause_button.isChecked():
-            self.pause_button.setChecked(False)
-        self._paused = False
-        self._freeze_cutoff = None
-        self._center = 0.0
-        for chart in self.charts:
-            chart.set_overview_view(None, None)
-        self.timeline.set_extent(0, 0, 0)
-        self.view_status.setText('LIVE · waiting for incoming data')
-
-    def toggle_pause(self, checked):
-        self._paused = bool(checked)
-        if self._paused:
-            self._freeze_cutoff = self.latest_sample_time()
-            self._center = self._freeze_cutoff
-            self.pause_button.setText('Resume charts')
-        else:
-            self._freeze_cutoff = None
-            self._center = self.latest_sample_time()
-            self.pause_button.setText('Pause charts')
-        self.render()
-
-    def scrub_to(self, seconds):
-        # Deliberately pause *only* the eight chart views. Models and data
-        # acquisition keep running regardless of how long the user scrubs.
-        if not self._paused:
-            self.pause_button.setChecked(True)
-        self._center = min(float(seconds), self._freeze_cutoff or 0.0)
-        self.render()
-
-    def jump_live(self):
-        if self.pause_button.isChecked():
-            self.pause_button.setChecked(False)
-        else:
-            self._center = self.latest_sample_time()
-            self.render()
-
-    def render(self):
-        latest = self.latest_sample_time()
-        first = 0.0
-        if not self._paused:
-            self._center = latest
-            cutoff = None
-            self.view_status.setText(f'LIVE · t={latest:.2f}s · newest samples centred')
-        else:
-            cutoff = self._freeze_cutoff
-            self.view_status.setText(
-                f'PAUSED CHARTS · viewing t={self._center:.2f}s · recording continues')
-        for chart in self.charts:
-            chart.set_overview_view(self._center if self._paused else None, cutoff)
-            chart.render()
-        visible_end = cutoff if cutoff is not None else latest
-        self.timeline.set_extent(first, visible_end, self._center)
-        if self.layout_selector.currentIndex() == 1:
             self.spatial.update()

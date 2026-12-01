@@ -3,7 +3,7 @@
 The physical channel-to-patch numbering is provisional until wiring continuity
 is verified; these are UI labels, not asserted measured channel mappings.
 """
-APP_VERSION = "0.8.2 DR3"
+APP_VERSION = "0.8.1 DR3"
 DISH_COUNT = 1
 SENSORS_PER_DISH = 8
 DISH_DIAMETER_IN = 8
@@ -31,3 +31,8 @@ CHART_FPS_MS = 150
 COMPARE_REFRESH_MS = 200
 MAX_PLOT_POINTS = 1200
 DISPLAY_WINDOW_SEC = 30.0
+
+import os
+HARDWARE_MODE = os.environ.get("MIDEA_HARDWARE", "1") == "1"
+SERIAL_PORT = os.environ.get("MIDEA_PORT", "/dev/cu.usbserial-2130")
+OUTPUT_UNIT = "ADC counts" if HARDWARE_MODE else "a.u."

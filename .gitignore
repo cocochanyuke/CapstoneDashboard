@@ -1,11 +1,7 @@
-.venv/
-venv/
 __pycache__/
 *.pyc
 .DS_Store
-*.sqlite3
-*.db
-*.csv
+.venv/
+venv/
 .env
-build/
-dist/
+*.log

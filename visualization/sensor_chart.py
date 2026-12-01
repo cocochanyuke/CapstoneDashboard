@@ -1,3 +1,4 @@
+from config import HARDWARE_MODE, OUTPUT_UNIT
 """One sensor card; lightweight +Compare selection and independently pausable expanded view."""
 from PySide6.QtCore import QTimer, Signal, Qt
 from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout, QHBoxLayout, QPushButton, QDialog
@@ -20,18 +21,13 @@ class SensorChart(QFrame):
         self.chart_id, self.color = chart_id, color
         self.model = SensorSeries()
         self.last_render_revision = -1
-        # Optional shared Dish-page timeline. None => live following.
-        self._overview_center = None
-        self._overview_cutoff = None
-        self._view_generation = 0
-        self._last_view_generation = -1
         self.setObjectName('sensorCard')
         self.setMinimumHeight(315)
         root = QVBoxLayout(self)
         root.setContentsMargins(18, 13, 18, 13)
         root.setSpacing(9)
         header = QHBoxLayout()
-        header.addWidget(QLabel(f'{chart_id} · RP sensor channel'))
+        header.addWidget(QLabel(f'{chart_id} · CH{int(chart_id.split("S")[-1])-1}' if HARDWARE_MODE else f'{chart_id} · RP sensor channel'))
         header.addStretch()
         quick_add = QPushButton('+ Compare')
         quick_add.setObjectName('secondaryButton')
@@ -43,7 +39,7 @@ class SensorChart(QFrame):
         expand.clicked.connect(self.open_expanded)
         header.addWidget(expand)
         root.addLayout(header)
-        axis_note = QLabel('X: elapsed time (s)    ·    Y: simulated output (a.u.)')
+        axis_note = QLabel(f'X: elapsed time (s)    ·    Y: {OUTPUT_UNIT}')
         axis_note.setObjectName('axisNote')
         root.addWidget(axis_note)
         self.plot = make_plot()
@@ -91,56 +87,22 @@ class SensorChart(QFrame):
     def append(self, t, value):
         self.model.append(t, value)   # No painting on acquisition path.
 
-    def set_overview_view(self, center=None, cutoff=None):
-        """Set the time selected by the shared Eight Charts slider.
-
-        When center is None the card follows the newest sample. Otherwise
-        the card only plots data at or before the optional pause cutoff.
-        """
-        center = None if center is None else float(center)
-        cutoff = None if cutoff is None else float(cutoff)
-        if (center, cutoff) != (self._overview_center, self._overview_cutoff):
-            self._overview_center = center
-            self._overview_cutoff = cutoff
-            self._view_generation += 1
-
     def render(self):
-        if self._overview_center is None:
-            if (self.last_render_revision == self.revision and
-                    self._last_view_generation == self._view_generation):
-                return
-            x, y = self.get_plot_data()
-            self.curve.setData(x, y)
-            if len(x):
-                self.plot.follow_latest(x, y)
-        else:
-            # Freeze display at the requested moment even as acquisition
-            # continues. Scrubbing changes generation to force a single redraw.
-            if self._last_view_generation == self._view_generation:
-                return
-            x, y = self.get_view_data(
-                self._overview_center, DISPLAY_WINDOW_SEC,
-                max_time=self._overview_cutoff)
-            self.curve.setData(x, y)
-            lo, hi = extrema_for_window([(x, y)])
-            self.plot.show_at(self._overview_center, lo, hi)
+        if self.last_render_revision == self.revision:
+            return
+        x, y = self.get_plot_data()
+        self.curve.setData(x, y)
         if len(x):
+            self.plot.follow_latest(x, y)
             self.current_line.setPos(float(x[-1]))
             self.current_line.show()
             self.stats.setText(
-                f'Average: {self.model.mean:.3f}    Peak: {self.model.maximum:.3f}    (demo a.u.)')
-        else:
-            self.current_line.hide()
+                f'Average: {self.model.mean:.3f}    Peak: {self.model.maximum:.3f}    ({OUTPUT_UNIT})')
         self.last_render_revision = self.revision
-        self._last_view_generation = self._view_generation
 
     def clear(self):
         self.model.clear()
         self.last_render_revision = -1
-        self._overview_center = None
-        self._overview_cutoff = None
-        self._view_generation += 1
-        self._last_view_generation = -1
         self.curve.setData([], [])
         self.current_line.hide()
         self.plot.reset_axes([], [])
